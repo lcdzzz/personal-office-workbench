@@ -244,6 +244,9 @@ button{cursor:pointer;border:none;background:none;padding:0}
 .form{display:flex;gap:11px;flex-wrap:wrap;align-items:flex-end}
 .f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .f.grow{flex:1 1 220px}
+.task-due{flex:1 1 224px}
+.task-due-fields{display:flex;gap:6px}
+.task-due-fields input{flex:1;min-width:0}
 .f label{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.5px;text-transform:uppercase}
 input[type=text],input[type=date],select,textarea{
   width:100%;padding:9.5px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);
@@ -258,6 +261,7 @@ select{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns=
 
 /* ================= Task list ================= */
 .seg{display:inline-flex;background:var(--bg-2);border-radius:var(--radius-sm);padding:3px;gap:2px}
+.task-filters{flex-wrap:wrap}
 .seg button{padding:5.5px 13px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--text-2);transition:.15s}
 .seg button:hover{color:var(--text)}
 .seg button.on{background:var(--surface);color:var(--accent-deep);box-shadow:0 1px 3px rgba(10,50,46,.1)}
@@ -592,6 +596,7 @@ select{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns=
   input[type=text],input[type=date],select,textarea{padding:12px;font-size:15px;min-height:46px}
   .f.grow,.form .f{flex:1 1 100%}
   .form .btn{width:100%}
+  .form .task-due-fields .btn{width:auto}
   .notes,.projs{grid-template-columns:1fr}
   .note-actions{opacity:1}
   .subbar{padding:10px 15px;gap:6px}
@@ -721,16 +726,16 @@ const I18N = {
     lblWhat: '要做什么', phWhat: '例如：把方案的结论页写完',
     lblDetails: '详情（可不填）', phTaskDetails: '补充步骤、验收要点或关键链接',
     viewDetails: '查看详情', hideDetails: '收起详情',
-    lblPrio: '轻重缓急', lblDue: '截止日期',
+    lblPrio: '轻重缓急', lblDue: '截止日期', dueThisWeekHint: '将截止日期设为本周日',
     taskStatus: '待办状态', taskProgress: '完成进度', taskTodo: '未开始', taskDoing: '今日进行中', taskPaused: '已暂停', taskDone: '已完成', taskStart: '开始', taskPause: '暂停',
     lblLinkProj: '关联项目（可多选）', optNoProj: '不关联项目', taskProjectsSelected: n => `已选 ${n} 个项目`, taskProjectSearch: '搜索项目',
     btnAdd: '添加', taskListTitle: '任务清单',
-    segToday: '今天', segOverdue: '逾期', segUpcoming: '即将到来', segAll: '全部', segDone: '已完成',
+    segToday: '今天', segOverdue: '逾期', segWeek: '本周', segUpcoming: '即将到来', segAll: '全部', segDone: '已完成',
     filterByProj: '按项目筛选', filterAll: '全部', filterNoProj: '未关联项目',
     noDue: '没有截止日', groupCount: n => `${n} 件`,
     emptyOverdue: '没有逾期任务，很好。',
     emptyToday: '今天没有待办了，加一条或看看「即将到来」。',
-    emptyUpcoming: '未来还没有安排任务。', emptyDone: '还没有完成记录。',
+    emptyWeek: '本周没有到期的待办。', emptyUpcoming: '未来还没有安排任务。', emptyDone: '还没有完成记录。',
     emptyDefault: '这里还是空的。', emptyProjFilter: '这个项目在当前筛选下没有任务。',
     doneAt: t => `已完成 ${t}`,
     taskCreatedAt: '创建时间', taskCreatedUnknown: '未知',
@@ -910,16 +915,16 @@ const I18N = {
     lblWhat: 'What needs doing', phWhat: 'e.g. Finish the conclusion page of the proposal',
     lblDetails: 'Details (optional)', phTaskDetails: 'Add steps, acceptance criteria, or a key link',
     viewDetails: 'View details', hideDetails: 'Hide details',
-    lblPrio: 'Priority', lblDue: 'Due date',
+    lblPrio: 'Priority', lblDue: 'Due date', dueThisWeekHint: 'Set the due date to this Sunday',
     taskStatus: 'Task status', taskProgress: 'Progress', taskTodo: 'Not started', taskDoing: 'In progress today', taskPaused: 'Paused', taskDone: 'Completed', taskStart: 'Start', taskPause: 'Pause',
     lblLinkProj: 'Linked projects (multiple allowed)', optNoProj: 'No project', taskProjectsSelected: n => `${n} projects selected`, taskProjectSearch: 'Search projects',
     btnAdd: 'Add', taskListTitle: 'Task list',
-    segToday: 'Today', segOverdue: 'Overdue', segUpcoming: 'Upcoming', segAll: 'All', segDone: 'Done',
+    segToday: 'Today', segOverdue: 'Overdue', segWeek: 'This week', segUpcoming: 'Upcoming', segAll: 'All', segDone: 'Done',
     filterByProj: 'Filter by project', filterAll: 'All', filterNoProj: 'No project',
     noDue: 'No due date', groupCount: n => `${n} item${n>1?'s':''}`,
     emptyOverdue: 'Nothing overdue. Nice.',
     emptyToday: 'No tasks today. Add one, or check Upcoming.',
-    emptyUpcoming: 'Nothing scheduled ahead.', emptyDone: 'No completed items yet.',
+    emptyWeek: 'No open tasks due this week.', emptyUpcoming: 'Nothing scheduled ahead.', emptyDone: 'No completed items yet.',
     emptyDefault: 'Still empty here.', emptyProjFilter: 'No tasks for this project under the current filter.',
     doneAt: t => `Done ${t}`,
     taskCreatedAt: 'Created at', taskCreatedUnknown: 'Unknown',
@@ -1333,6 +1338,11 @@ const todayList = () => {
 };
 const allTags = () => { const m = {}; S.notes.forEach(n => (n.tags||[]).forEach(x => m[x] = (m[x]||0)+1)); return Object.entries(m).sort((a,b) => b[1]-a[1]); };
 
+const thisWeek = today => {
+  const start = weekStart(today), end = shift(start, 6);
+  return S.tasks.filter(k => !k.done && k.status !== 'abandoned' && k.due && k.due >= start && k.due <= end)
+    .sort((a,b) => (a.due > b.due ? 1 : a.due < b.due ? -1 : 0) || (a.prio - b.prio));
+};
 /* 未来任务：截止日在今天之后、且未完成 */
 const upcoming = () => {
   const t = TODAY();
@@ -1747,12 +1757,13 @@ function groupedList(arr) {
 function vTasks() {
   const t = TODAY(), f = ui.taskFilter;
   const draft = ui.drafts.task;
-  const od = overdue().length, up = upcoming(), sd = someday();
+  const od = overdue().length, week = thisWeek(t), up = upcoming(), sd = someday();
   const pf = ui.projFilter;
 
   let arr, grouped = false, emptyTxt = T('emptyDefault');
   if (f === 'today') { arr = todayList(); emptyTxt = T('emptyToday'); }
   else if (f === 'overdue') { arr = overdue(); emptyTxt = T('emptyOverdue'); }
+  else if (f === 'week') { arr = week; grouped = true; emptyTxt = T('emptyWeek'); }
   else if (f === 'upcoming') { arr = up.concat(sd); grouped = true; emptyTxt = T('emptyUpcoming'); }
   else if (f === 'done') { arr = S.tasks.filter(k => k.done).sort((a,b) => (b.doneAt||0)-(a.doneAt||0)); emptyTxt = T('emptyDone'); }
   else { arr = S.tasks.slice().sort((a,b) => (a.done-b.done) || (a.prio-b.prio) || ((a.due||'9')>(b.due||'9')?1:-1)); }
@@ -1764,6 +1775,7 @@ function vTasks() {
   const segs = [
     ['today', T('segToday')],
     ['overdue', `${T('segOverdue')}${od?' '+od:''}`],
+    ['week', `${T('segWeek')}${week.length?' '+week.length:''}`],
     ['upcoming', `${T('segUpcoming')}${up.length?' '+up.length:''}`],
     ['all', T('segAll')],
     ['done', T('segDone')]
@@ -1780,7 +1792,13 @@ function vTasks() {
           </select></div>
         </div>
         <div class="form">
-          <div class="f" style="flex:1 1 158px"><label>${T('lblDue')}</label><input type="date" id="tDue" value="${esc(draft.due === undefined ? t : draft.due)}"></div>
+          <div class="f task-due">
+            <label for="tDue">${T('lblDue')}</label>
+            <div class="task-due-fields">
+              <input type="date" id="tDue" value="${esc(draft.due === undefined ? t : draft.due)}">
+              <button class="btn" type="button" data-act="task-due-this-week" aria-controls="tDue" title="${T('dueThisWeekHint')}">${T('segWeek')}</button>
+            </div>
+          </div>
           <div class="f grow"><label>${T('lblLinkProj')}</label>${taskProjectChoices(Array.isArray(draft.projectIds) ? draft.projectIds : (pf && pf !== '__none' ? [pf] : []))}</div>
           <button class="btn btn-primary" type="submit">${I.plus}${T('btnAdd')}</button>
         </div>
@@ -1788,7 +1806,7 @@ function vTasks() {
         ${linkedFileEditor(draft.linkedFiles)}
         </form></div></div>`
   + `<div class="card"><div class="card-h">${I.task}<h2>${T('taskListTitle')}</h2>
-      <div class="sp"><div class="seg">${segs.map(([k,n]) => `<button data-act="tfilter" data-f="${k}" class="${f===k?'on':''}">${n}</button>`).join('')}</div></div></div>
+      <div class="sp"><div class="seg task-filters">${segs.map(([k,n]) => `<button data-act="tfilter" data-f="${k}" class="${f===k?'on':''}">${n}</button>`).join('')}</div></div></div>
       ${openProjs.length ? `<div class="subbar">
         <span class="sb-l">${T('filterByProj')}</span>
         <button class="tag-chip${pf?'':' on'}" data-act="filter-proj" data-id="">${T('filterAll')}</button>
@@ -2163,6 +2181,7 @@ async function act(a, el) {
     case 'goproj': ui.view = 'projects'; window.scrollTo({top:0,behavior:'smooth'}); render(); return;
     case 'open-project-detail': ui.detailProjectId = id; ui.view = 'project-detail'; window.scrollTo({top:0,behavior:'smooth'}); render(); return;
     case 'back-projects': ui.detailProjectId = ''; ui.view = 'projects'; window.scrollTo({top:0,behavior:'smooth'}); render(); return;
+    case 'task-due-this-week': $('tDue').value = shift(weekStart(TODAY()), 6); return;
     case 'tfilter': ui.taskFilter = el.dataset.f; render(); return;
     case 'filter-proj': {
       // 从任务清单点：切换筛选；从项目页点：跳到待办并筛选

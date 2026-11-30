@@ -1,9 +1,85 @@
 /* 纯本地版工作台 · 运行时冒烟测试（jsdom 真跑页面脚本，抓 JS 报错 + 校验渲染） */
+const assert = require('node:assert/strict');
 const fs = require('fs');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 const HTML = fs.readFileSync(__dirname + '/personal-office-workbench.html', 'utf8');
 const PAGE_URL = 'http://127.0.0.1:8799/personal-office-workbench.html';
+
+async function checkThisWeek() {
+  const state = seedTasks(0);
+  state.projects = [{id: 'weekly-project', name: '本周项目', status: 'active'}];
+  state.tasks = [
+    {id: 'sunday', due: '2027-01-03', status: 'paused'},
+    {id: 'next-monday', due: '2027-01-04'},
+    {id: 'today', due: '2026-12-30', status: 'doing'},
+    {id: 'last-sunday', due: '2026-12-27'},
+    {id: 'monday', due: '2026-12-28', pid: 'weekly-project'},
+    {id: 'done', due: '2026-12-31', done: true},
+    {id: 'undated', due: ''},
+  ].map(task => ({title: task.id, prio: 2, done: false, ...task}));
+  let savedState;
+  const dom = new JSDOM(HTML, {
+    url: PAGE_URL,
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      const localNoon = new Date(2026, 11, 30, 12).getTime();
+      window.Date = class extends window.Date {
+        constructor(...args) { super(...(args.length ? args : [localNoon])); }
+        static now() { return localNoon; }
+      };
+      window.matchMedia = () => ({matches: false});
+      window.scrollTo = () => {};
+      window.fetch = async (url, options) => {
+        assert.equal(url, '/api/workbench');
+        if (options.method === 'PUT') {
+          savedState = JSON.parse(options.body);
+          savedState.generation++;
+        }
+        return {ok: true, json: async () => savedState || state};
+      };
+    }
+  });
+  const {document} = dom.window;
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    document.querySelector('[data-nav="tasks"]').click();
+    const filter = document.querySelector('[data-act="tfilter"][data-f="week"]');
+    assert.equal(filter?.textContent, '本周 3');
+    filter.click();
+    const displayedIds = () => [...document.querySelectorAll('.dgroup [data-act="toggle"]')].map(el => el.dataset.id);
+    assert.deepEqual(displayedIds(), ['monday', 'today', 'sunday']);
+    document.querySelector('[data-act="filter-proj"][data-id="weekly-project"]').click();
+    assert.deepEqual(displayedIds(), ['monday']);
+    console.log('✅ 本周筛选跨年边界、任务状态、日期分组和项目筛选通过');
+
+    const dueInput = () => document.getElementById('tDue');
+    const shortcut = () => document.querySelector('#taskForm [data-act="task-due-this-week"]');
+    document.getElementById('tTitle').value = '填写本周截止日';
+    assert.equal(shortcut()?.textContent, '本周');
+    shortcut().click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(dueInput().value, '2027-01-03');
+    assert.equal(savedState, undefined);
+    document.querySelector('[data-nav="notes"]').click();
+    document.querySelector('[data-nav="tasks"]').click();
+    assert.equal(dueInput().value, '2027-01-03');
+    document.querySelector('#taskForm [type="submit"]').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(savedState?.tasks.find(task => task.title === '填写本周截止日')?.due, '2027-01-03');
+    assert.equal(dueInput().value, '');
+
+    document.getElementById('tTitle').value = '手动调整截止日';
+    shortcut().click();
+    dueInput().value = '2027-01-02';
+    document.querySelector('#taskForm [type="submit"]').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(savedState.tasks.find(task => task.title === '手动调整截止日')?.due, '2027-01-02');
+    console.log('✅ 本周截止日跨年换算、草稿保留、保存和手动调整通过');
+  } finally {
+    dom.window.close();
+  }
+}
 
 function seedTasks(n) {
   const tasks = [];
@@ -335,6 +411,7 @@ function run(label, seedState) {
 }
 
 (async () => {
+  await checkThisWeek();
   const A = await run('A · 首次打开（空本地数据）', null);
   const B = await run('B · 已有 25 条数据、未备份过（应触发导出提醒）', seedTasks(25));
 
